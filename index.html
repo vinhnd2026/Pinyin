@@ -47,19 +47,22 @@
   .filters button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
   .filters button:disabled{opacity:.5;cursor:default}
   /* table */
-  .tbl-wrap{overflow:auto;border:1px solid var(--line);border-radius:10px;max-height:78vh}
+  .tbl-wrap{overflow-x:auto;overflow-y:clip;border:1px solid var(--line);border-radius:10px}
   table{border-collapse:separate;border-spacing:0;min-width:100%}
   th,td{border-right:1px solid #edf1f5;border-bottom:1px solid #edf1f5;text-align:center;padding:0}
-  thead th{position:sticky;top:0;background:#eef4fb;z-index:5;font-weight:700;color:var(--blue-d)}
+  thead th{position:sticky;top:var(--player-h,0px);background:#eef4fb;z-index:5;font-weight:700;color:var(--blue-d)}
   thead th.fin{writing-mode:vertical-rl;text-orientation:mixed;padding:10px 2px;font-size:14px;min-width:40px;height:64px;white-space:nowrap}
-  thead th.corner{position:sticky;left:0;z-index:7;background:#e3ecf4;min-width:64px}
-  tbody th{position:sticky;left:0;background:#f4f8fc;z-index:4;font-weight:700;color:var(--blue-d);min-width:64px;font-size:17px}
+  thead th.corner{position:sticky;left:0;top:var(--player-h,0px);z-index:8;background:#e3ecf4;min-width:56px;font-size:13px;line-height:1.3}
+  tbody th{position:sticky;left:0;background:#f4f8fc;z-index:4;font-weight:700;color:var(--blue-d);min-width:56px;font-size:17px}
   tbody tr:hover td,tbody tr:hover th{background:#f0f6fd}
-  td.cell{width:52px;height:56px;cursor:pointer;background:#fff;vertical-align:middle}
-  td.cell .syl{font-size:17px;line-height:1.1}
-  td.cell .dots{display:flex;gap:3px;justify-content:center;margin-top:4px}
+  td.cell{width:40px;height:30px;cursor:pointer;background:#fff;vertical-align:middle}
+  td.cell .dots{display:flex;gap:3px;justify-content:center}
   td.cell .dot{width:7px;height:7px;border-radius:50%;background:#c3d4e4}
   td.cell .dot.ok{background:var(--blue)}
+  table.f1 td.cell .dot:nth-child(2),table.f1 td.cell .dot:nth-child(3),table.f1 td.cell .dot:nth-child(4),
+  table.f2 td.cell .dot:nth-child(1),table.f2 td.cell .dot:nth-child(3),table.f2 td.cell .dot:nth-child(4),
+  table.f3 td.cell .dot:nth-child(1),table.f3 td.cell .dot:nth-child(2),table.f3 td.cell .dot:nth-child(4),
+  table.f4 td.cell .dot:nth-child(1),table.f4 td.cell .dot:nth-child(2),table.f4 td.cell .dot:nth-child(3){opacity:.3}
   td.cell:hover{background:#dbe9f8}
   td.cell.playing{background:#ffe082}
   td.cell.no-tone{opacity:.45}
@@ -72,8 +75,7 @@
   @media (max-width:600px){
     header h1{font-size:21px}
     #now{font-size:28px}
-    td.cell{width:46px;height:52px}
-    td.cell .syl{font-size:15px}
+    td.cell{width:36px;height:28px}
   }
 </style>
 </head>
@@ -141,7 +143,7 @@
     </div>
   </div>
   <div class="tbl-wrap"><table id="pinyin-table"></table></div>
-  <p class="legend"><span class="dot"></span> thanh có bản ghi &nbsp;·&nbsp; <span class="dot off"></span> thanh chưa có bản ghi — một số âm tiết chỉ có 1–3 thanh vì bản ghi gốc không có đủ 4 thanh. Bấm vào ô sẽ nghe lần lượt các thanh còn lại (cách nhau 0,25 giây).<br>
+  <p class="legend"><span class="dot"></span> thanh có bản ghi &nbsp;·&nbsp; <span class="dot off"></span> thanh chưa có bản ghi. Mỗi ô chỉ hiện 4 chấm như bảng gốc cho gọn — bấm vào ô sẽ nghe lần lượt các thanh còn lại (cách nhau 0,25 giây), tên âm tiết hiện ở khung phía trên. Khi chọn một thanh, chấm của thanh đó nổi rõ, các chấm khác mờ đi.<br>
   Cách nghe hiệu quả: chọn một thanh ở trên rồi bấm dọc một cột để so sánh cùng một vần với các phụ âm khác nhau.</p>
 </section>
 
@@ -183,8 +185,8 @@ function buildTable(){
       const c = byCol[col];
       if (!c){ h += '<td class="empty"></td>'; continue; }
       const dots = c.ok.map(o => '<span class="dot' + (o ? ' ok' : '') + '"></span>').join('');
-      h += '<td class="cell" tabindex="0" role="button" data-r="' + row.initial + '" data-c="' + col + '">'
-         + '<div class="syl">' + c.pyn[0] + '</div><div class="dots">' + dots + '</div></td>';
+      h += '<td class="cell" tabindex="0" role="button" data-r="' + row.initial + '" data-c="' + col + '" title="' + c.pyn[0] + '" aria-label="' + c.pyn[0] + '">'
+         + '<div class="dots">' + dots + '</div></td>';
     }
     h += '</tr>';
   });
@@ -201,18 +203,32 @@ function cellData(td){
   return row.cells.find(c => c.col === +td.dataset.c);
 }
 function refreshCellLabels(){
+  const t = $('pinyin-table');
+  t.classList.remove('f0','f1','f2','f3','f4');
+  t.classList.add('f' + toneFilter);
   document.querySelectorAll('td.cell').forEach(td => {
     const c = cellData(td);
-    const syl = td.querySelector('.syl');
+    let label;
     if (toneFilter === 0){
-      syl.textContent = c.pyn[0];
+      label = c.pyn[0] + ' — ' + c.pyn.slice(1).join(' ');
       td.classList.remove('no-tone');
     } else {
-      if (c.ok[toneFilter-1]){ syl.textContent = c.pyn[toneFilter]; td.classList.remove('no-tone'); }
-      else { syl.textContent = c.pyn[0]; td.classList.add('no-tone'); }
+      if (c.ok[toneFilter-1]){ label = c.pyn[toneFilter] + ' · thanh ' + toneFilter; td.classList.remove('no-tone'); }
+      else { label = c.pyn[0] + ' — thanh ' + toneFilter + ' chưa có bản ghi'; td.classList.add('no-tone'); }
     }
+    td.title = label;
+    td.setAttribute('aria-label', label);
   });
 }
+/* header sticks just below the sticky player bar: measure its real height */
+function syncPlayerH(){
+  const p = $('player');
+  if (p) document.documentElement.style.setProperty('--player-h', p.offsetHeight + 'px');
+}
+window.addEventListener('resize', syncPlayerH);
+window.addEventListener('load', syncPlayerH);
+/* player height changes when its text wraps (e.g. load status) — keep the offset live */
+if ('ResizeObserver' in window){ new ResizeObserver(syncPlayerH).observe($('player')); }
 function setTone(n, btn){
   toneFilter = n;
   document.querySelectorAll('#filters button').forEach(b => b.classList.toggle('on', b === btn));
@@ -319,6 +335,7 @@ function playOne(btn){
 }
 
 buildTable();
+syncPlayerH();
 loadAudio();
 </script>
 </body>
